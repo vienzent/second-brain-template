@@ -27,6 +27,13 @@ credential-, password-, secret-, token-, or private-key-like files. Ignore
 editor state, operating-system metadata, empty untitled notes, and source-specific
 exclusions. Do not copy secrets or unnecessarily identifying data into the wiki.
 
+Acquisition tools may write only to an ignored local source or an external
+source root. They must never write synthesized content directly into `wiki/`.
+A durable wiki claim discovered through web search or a clipper must first be
+captured as a declared managed source. Local-only evidence may support a
+temporary answer, but it must be promoted to a sanitized managed source before
+the derived wiki page is committed or shared.
+
 ## Operations
 
 ### Sync
@@ -66,6 +73,11 @@ declared destination, and update ingestion state. It never edits the wiki.
 Read `wiki/index.md`, relevant wiki pages, and their cited raw sources. Answer
 with supporting links. Label inference and unstable evidence. Queries are
 read-only unless the user explicitly asks to save a reusable answer.
+
+Search indexes, graph views, and metadata queries are discovery aids. Treat
+their results as candidate paths, read the selected files, and verify material
+claims against current raw evidence. A generated presentation or dashboard is a
+derived view, not a new source of truth.
 
 ### Lint and verify
 

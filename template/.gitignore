@@ -1,6 +1,7 @@
 # Machine-local source paths and environments.
 /.second-brain/
 /.venv/
+/.qmd/
 
 # Local-only source material.
 /raw/local/

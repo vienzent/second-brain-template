@@ -4,6 +4,11 @@ This is a local-first, Git-versioned wiki maintained by an LLM agent. Open this
 repository as an Obsidian vault or work with it directly through Claude Code or
 Codex. `AGENTS.md` is the canonical operating policy.
 
+This implementation is inspired by Andrej Karpathy's
+[LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)
+pattern. See the [companion-tool guide](docs/companion-tools.md) for the complete
+capture, ingestion, browsing, search, and presentation workflow.
+
 ## Daily workflow
 
 ```bash

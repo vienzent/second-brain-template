@@ -167,6 +167,7 @@ class DistributionTests(unittest.TestCase):
                 ).stdout.strip(),
                 "chore: initialize second brain",
             )
+            self.assertTrue((target / "docs" / "companion-tools.md").is_file())
             tracked = subprocess.run(
                 ["git", "ls-files"],
                 cwd=target,
@@ -184,6 +185,24 @@ class DistributionTests(unittest.TestCase):
             registry = json.loads((base / "config" / "brains.json").read_text())
             selected = resolver.resolve(registry, None, source)
             self.assertEqual(selected["path"], str(target))
+
+    def test_companion_tool_documentation_is_linked(self) -> None:
+        gist = "https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f"
+        root_readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        generated_readme = (ROOT / "template" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        guide = ROOT / "template" / "docs" / "companion-tools.md"
+        self.assertTrue(guide.is_file())
+        self.assertIn(gist, root_readme)
+        self.assertIn("template/docs/companion-tools.md", root_readme)
+        self.assertIn(gist, generated_readme)
+        self.assertIn("docs/companion-tools.md", generated_readme)
+        self.assertIn(gist, guide.read_text(encoding="utf-8"))
+        generated_ignore = (ROOT / "template" / ".gitignore").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("/.qmd/", generated_ignore)
 
     def test_tracked_distribution_contains_no_domain_name(self) -> None:
         forbidden = "".join(("arch", "imedes")).encode()

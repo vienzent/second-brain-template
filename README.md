@@ -4,6 +4,12 @@ A reusable starter for an LLM-maintained, Git-versioned knowledge base. It turns
 immutable source snapshots into a persistent, interlinked Markdown wiki instead
 of reconstructing all synthesis at query time.
 
+The design is inspired by Andrej Karpathy's
+[LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)
+pattern. This template makes that idea operational with deterministic source
+snapshots, an ingestion queue, authority and stability rules, hash-validated
+citations, privacy boundaries, and repeatable linting.
+
 The kit creates a separate brain repository for each project. A bundled generic
 skill locates those repositories through one machine-local registry, so source
 paths and personal configuration never enter Git.
@@ -56,6 +62,13 @@ The skill selects a brain by explicit ID, current brain directory, registered
 application source root, configured default, or sole registry entry. It then
 reads that brain's `AGENTS.md`; policy stays with the knowledge base rather than
 being duplicated in the global skill.
+
+## Companion tools
+
+The [companion-tool and acquisition guide](template/docs/companion-tools.md)
+explains how Obsidian, Web Clipper, Graph view, Dataview, Marp, and eventually
+QMD fit into the workflow. These tools remain optional: none of them replaces
+the source registry, ingestion state, citations, or wiki linting.
 
 ## Source model
 
