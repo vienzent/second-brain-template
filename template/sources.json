@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "sources": [
+    {
+      "id": "local-notes",
+      "kind": "local",
+      "path": "raw/local",
+      "optional": true,
+      "privacy": "local-only",
+      "default_authority": "anecdotal",
+      "default_stability": "evolving"
+    }
+  ]
+}

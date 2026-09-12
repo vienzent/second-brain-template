@@ -1,0 +1,16 @@
+# Machine-local source paths and environments.
+/.second-brain/
+/.venv/
+
+# Local-only source material.
+/raw/local/
+
+# Personal editor and operating-system state.
+/.obsidian/
+**/.DS_Store
+
+# Generated and interrupted operations.
+**/__pycache__/
+*.py[cod]
+/raw/.sync-*/
+/raw/.backup-*/
