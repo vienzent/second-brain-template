@@ -82,6 +82,45 @@ class DistributionTests(unittest.TestCase):
             text=True,
         )
 
+    def create_source(self, base: Path, name: str) -> Path:
+        source = base / name
+        (source / "docs").mkdir(parents=True)
+        (source / "standards").mkdir()
+        (source / "docs" / "overview.md").write_text(
+            f"{name} overview\n", encoding="utf-8"
+        )
+        (source / "standards" / "policy.md").write_text(
+            f"{name} policy\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "tests@example.com"],
+            cwd=source,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "Template Tests"],
+            cwd=source,
+            check=True,
+        )
+        subprocess.run(["git", "add", "."], cwd=source, check=True)
+        subprocess.run(["git", "commit", "-qm", "initial"], cwd=source, check=True)
+        return source
+
+    def isolated_environment(self, base: Path) -> dict[str, str]:
+        environment = os.environ.copy()
+        environment["GIT_CONFIG_GLOBAL"] = os.devnull
+        environment["GIT_CONFIG_SYSTEM"] = os.devnull
+        environment["SECOND_BRAINS_CONFIG"] = str(base / "config" / "brains.json")
+        for name in (
+            "GIT_AUTHOR_NAME",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMITTER_EMAIL",
+        ):
+            environment.pop(name, None)
+        return environment
+
     def test_skill_installer_is_isolated_and_managed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
@@ -116,23 +155,11 @@ class DistributionTests(unittest.TestCase):
     def test_create_brain_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
-            source = base / "application"
+            source = self.create_source(base, "application")
+            service_b = self.create_source(base, "service-b")
+            service_c = self.create_source(base, "service-c")
             target = base / "application-brain"
-            (source / "docs").mkdir(parents=True)
-            (source / "standards").mkdir()
-            (source / "docs" / "overview.md").write_text("overview\n", encoding="utf-8")
-            (source / "standards" / "policy.md").write_text("policy\n", encoding="utf-8")
-            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
-            subprocess.run(
-                ["git", "config", "user.email", "tests@example.com"], cwd=source, check=True
-            )
-            subprocess.run(
-                ["git", "config", "user.name", "Template Tests"], cwd=source, check=True
-            )
-            subprocess.run(["git", "add", "."], cwd=source, check=True)
-            subprocess.run(["git", "commit", "-qm", "initial"], cwd=source, check=True)
-            environment = os.environ.copy()
-            environment["SECOND_BRAINS_CONFIG"] = str(base / "config" / "brains.json")
+            environment = self.isolated_environment(base)
             result = self.run_script(
                 "create_brain.py",
                 str(target),
@@ -142,6 +169,16 @@ class DistributionTests(unittest.TestCase):
                 "Application",
                 "--source-repo",
                 str(source),
+                "--source-root",
+                str(service_b),
+                "--source-root",
+                str(service_c),
+                "--source-root",
+                str(service_b),
+                "--git-user-name",
+                "Brain Tests",
+                "--git-user-email",
+                "brain-tests@example.com",
                 "--non-interactive",
                 "--skip-venv",
                 env=environment,
@@ -167,6 +204,26 @@ class DistributionTests(unittest.TestCase):
                 ).stdout.strip(),
                 "chore: initialize second brain",
             )
+            self.assertEqual(
+                subprocess.run(
+                    ["git", "config", "--get", "user.name"],
+                    cwd=target,
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    text=True,
+                ).stdout.strip(),
+                "Brain Tests",
+            )
+            self.assertEqual(
+                subprocess.run(
+                    ["git", "config", "--get", "user.email"],
+                    cwd=target,
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    text=True,
+                ).stdout.strip(),
+                "brain-tests@example.com",
+            )
             self.assertTrue((target / "docs" / "companion-tools.md").is_file())
             tracked = subprocess.run(
                 ["git", "ls-files"],
@@ -183,8 +240,141 @@ class DistributionTests(unittest.TestCase):
             }
             self.assertEqual(statuses, {"pending"})
             registry = json.loads((base / "config" / "brains.json").read_text())
-            selected = resolver.resolve(registry, None, source)
-            self.assertEqual(selected["path"], str(target))
+            self.assertEqual(
+                registry["brains"][0]["source_roots"],
+                [str(source), str(service_b), str(service_c)],
+            )
+            for root in (source, service_b, service_c):
+                selected = resolver.resolve(registry, None, root / "nested")
+                self.assertEqual(selected["path"], str(target))
+            declared = json.loads((target / "sources.json").read_text())
+            self.assertEqual(
+                [item["id"] for item in declared["sources"]],
+                ["application", "local-notes"],
+            )
+            self.assertFalse((target / "raw" / "service-b").exists())
+            self.assertFalse((target / "raw" / "service-c").exists())
+
+    def test_create_brain_requires_identity_before_creating_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            source = self.create_source(base, "application")
+            target = base / "application-brain"
+            environment = self.isolated_environment(base)
+            result = self.run_script(
+                "create_brain.py",
+                str(target),
+                "--id",
+                "application",
+                "--source-repo",
+                str(source),
+                "--non-interactive",
+                "--skip-venv",
+                env=environment,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Git identity is unavailable", result.stderr)
+            self.assertIn("--git-user-name", result.stderr)
+            self.assertIn("--no-commit", result.stderr)
+            self.assertFalse(target.exists())
+
+    def test_create_brain_rejects_partial_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            source = self.create_source(base, "application")
+            target = base / "application-brain"
+            result = self.run_script(
+                "create_brain.py",
+                str(target),
+                "--id",
+                "application",
+                "--source-repo",
+                str(source),
+                "--git-user-name",
+                "Brain Tests",
+                "--non-interactive",
+                "--skip-venv",
+                env=self.isolated_environment(base),
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("must be provided together", result.stderr)
+            self.assertFalse(target.exists())
+
+    def test_create_brain_without_commit_does_not_require_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            source = self.create_source(base, "application")
+            target = base / "application-brain"
+            environment = self.isolated_environment(base)
+            result = self.run_script(
+                "create_brain.py",
+                str(target),
+                "--id",
+                "application",
+                "--source-repo",
+                str(source),
+                "--non-interactive",
+                "--skip-venv",
+                "--no-commit",
+                env=environment,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((target / ".git").is_dir())
+            log = subprocess.run(
+                ["git", "log", "-1"],
+                cwd=target,
+                check=False,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            self.assertNotEqual(log.returncode, 0)
+            registry = json.loads(
+                Path(environment["SECOND_BRAINS_CONFIG"]).read_text(encoding="utf-8")
+            )
+            self.assertEqual(registry["brains"][0]["path"], str(target))
+
+    def test_create_brain_rejects_root_owned_by_another_brain(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            source = self.create_source(base, "application")
+            shared = self.create_source(base, "shared")
+            target = base / "application-brain"
+            environment = self.isolated_environment(base)
+            registry_path = Path(environment["SECOND_BRAINS_CONFIG"])
+            registry_path.parent.mkdir(parents=True)
+            registry_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "brains": [
+                            {
+                                "id": "existing",
+                                "path": str(base / "existing-brain"),
+                                "source_roots": [str(shared)],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            result = self.run_script(
+                "create_brain.py",
+                str(target),
+                "--id",
+                "application",
+                "--source-repo",
+                str(source),
+                "--source-root",
+                str(shared),
+                "--non-interactive",
+                "--skip-venv",
+                "--no-commit",
+                env=environment,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("already registered to another brain", result.stderr)
+            self.assertFalse(target.exists())
 
     def test_companion_tool_documentation_is_linked(self) -> None:
         gist = "https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f"

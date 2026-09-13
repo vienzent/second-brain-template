@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create, validate, commit, and register a project second brain."""
+"""Create, validate, commit, and register a knowledge-domain second brain."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from typing import Any
 import venv
 
@@ -151,6 +152,77 @@ def ensure_separate(target: Path, source: Path) -> None:
         raise CreateError(f"target directory is not empty: {target}")
 
 
+def collect_source_roots(
+    source: Path,
+    requested: list[str],
+    target: Path,
+    registry: dict[str, Any],
+) -> list[Path]:
+    roots: list[Path] = []
+    for value in [str(source), *requested]:
+        root = Path(value).expanduser().resolve()
+        if not root.is_dir():
+            raise CreateError(f"source root does not exist: {root}")
+        ensure_separate(target, root)
+        if root not in roots:
+            roots.append(root)
+
+    owners: dict[Path, str] = {}
+    for brain in registry["brains"]:
+        if not isinstance(brain, dict):
+            continue
+        owner = str(brain.get("id", "unknown"))
+        registered_roots = brain.get("source_roots", [])
+        if not isinstance(registered_roots, list):
+            raise CreateError(f"invalid source_roots for registered brain: {owner}")
+        for value in registered_roots:
+            if isinstance(value, str):
+                owners[Path(value).expanduser().resolve()] = owner
+    conflicts = [(root, owners[root]) for root in roots if root in owners]
+    if conflicts:
+        details = ", ".join(f"{root} ({owner})" for root, owner in conflicts)
+        raise CreateError(f"source root is already registered to another brain: {details}")
+    return roots
+
+
+def validate_identity_value(label: str, value: str | None) -> None:
+    if value is not None and (not value.strip() or "\n" in value or "\r" in value):
+        raise CreateError(f"{label} must be a non-empty single-line value")
+
+
+def preflight_git_identity(
+    user_name: str | None, user_email: str | None, no_commit: bool
+) -> None:
+    validate_identity_value("Git user name", user_name)
+    validate_identity_value("Git user email", user_email)
+    if (user_name is None) != (user_email is None):
+        raise CreateError("--git-user-name and --git-user-email must be provided together")
+    if no_commit:
+        return
+
+    with tempfile.TemporaryDirectory(prefix="second-brain-git-identity-") as temporary:
+        repository = Path(temporary)
+        git(repository, "init", "-q")
+        if user_name is not None and user_email is not None:
+            git(repository, "config", "user.name", user_name)
+            git(repository, "config", "user.email", user_email)
+        author = git(repository, "var", "GIT_AUTHOR_IDENT", optional=True)
+        committer = git(repository, "var", "GIT_COMMITTER_IDENT", optional=True)
+        if not author or not committer:
+            raise CreateError(
+                "Git identity is unavailable; configure it globally, provide "
+                "--git-user-name and --git-user-email, or use --no-commit"
+            )
+
+
+def configure_git_identity(
+    target: Path, user_name: str | None, user_email: str | None
+) -> None:
+    if user_name is not None and user_email is not None:
+        git(target, "config", "user.name", user_name)
+        git(target, "config", "user.email", user_email)
+
+
 def copy_template(target: Path) -> None:
     target.mkdir(parents=True, exist_ok=True)
     for item in TEMPLATE.iterdir():
@@ -253,10 +325,18 @@ def validate_generated(target: Path, interpreter: Path, source_env: str, source:
 
 
 def register_brain(
-    path: Path, document: dict[str, Any], brain_id: str, target: Path, source: Path
+    path: Path,
+    document: dict[str, Any],
+    brain_id: str,
+    target: Path,
+    source_roots: list[Path],
 ) -> None:
     document["brains"].append(
-        {"id": brain_id, "path": str(target), "source_roots": [str(source)]}
+        {
+            "id": brain_id,
+            "path": str(target),
+            "source_roots": [str(root) for root in source_roots],
+        }
     )
     if not document.get("default"):
         document["default"] = brain_id
@@ -269,6 +349,12 @@ def main() -> int:
     parser.add_argument("--id", dest="brain_id", help="registry ID and default source ID")
     parser.add_argument("--name", help="human-readable project name")
     parser.add_argument("--source-repo", help="source application's Git repository")
+    parser.add_argument(
+        "--source-root",
+        action="append",
+        default=[],
+        help="additional repository or workspace root used only for brain discovery",
+    )
     parser.add_argument("--source-id", help="source ID; defaults to the brain ID")
     parser.add_argument("--source-env", help="source path variable stored outside Git")
     parser.add_argument("--source-ref", default="HEAD", help="committed Git ref to snapshot")
@@ -278,6 +364,8 @@ def main() -> int:
     parser.add_argument("--non-interactive", action="store_true")
     parser.add_argument("--skip-venv", action="store_true", help="use the current Python")
     parser.add_argument("--no-commit", action="store_true", help="leave the generated Git tree uncommitted")
+    parser.add_argument("--git-user-name", help="local Git user.name for the generated brain")
+    parser.add_argument("--git-user-email", help="local Git user.email for the generated brain")
     args = parser.parse_args()
     try:
         target_text = ask(args.target, "Target directory", None, args.non_interactive)
@@ -304,13 +392,17 @@ def main() -> int:
 
         registry = registry_path()
         registry_document = load_registry(registry)
-        if any(brain.get("id") == brain_id for brain in registry_document["brains"]):
+        if any(
+            isinstance(brain, dict) and brain.get("id") == brain_id
+            for brain in registry_document["brains"]
+        ):
             raise CreateError(f"brain ID is already registered: {brain_id}")
-        if not args.no_commit:
-            if not git(ROOT, "config", "--get", "user.name", optional=True) or not git(
-                ROOT, "config", "--get", "user.email", optional=True
-            ):
-                raise CreateError("Git user.name and user.email are required for the initial commit")
+        source_roots = collect_source_roots(
+            source, args.source_root, target, registry_document
+        )
+        preflight_git_identity(
+            args.git_user_name, args.git_user_email, args.no_commit
+        )
 
         copy_template(target)
         configure_brain(
@@ -326,12 +418,13 @@ def main() -> int:
             args.historical_prefix,
         )
         run(["git", "init", "-q", "-b", "main"], cwd=target)
+        configure_git_identity(target, args.git_user_name, args.git_user_email)
         interpreter = python_environment(target, args.skip_venv)
         validate_generated(target, interpreter, source_env, source)
         if not args.no_commit:
             run(["git", "add", "."], cwd=target)
             run(["git", "commit", "-qm", "chore: initialize second brain"], cwd=target)
-        register_brain(registry, registry_document, brain_id, target, source)
+        register_brain(registry, registry_document, brain_id, target, source_roots)
         print(f"created second brain: {target}")
         print(f"registered as: {brain_id} ({registry})")
         return 0

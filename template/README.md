@@ -4,6 +4,10 @@ This is a local-first, Git-versioned wiki maintained by an LLM agent. Open this
 repository as an Obsidian vault or work with it directly through Claude Code or
 Codex. `AGENTS.md` is the canonical operating policy.
 
+A brain may represent one project or a coherent ecosystem of related
+repositories. Registered `source_roots` locate this brain from those workspaces;
+they do not make the repositories evidence sources or copy their code here.
+
 This implementation is inspired by Andrej Karpathy's
 [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)
 pattern. See the [companion-tool guide](docs/companion-tools.md) for the complete
@@ -61,6 +65,11 @@ For chat, document-service, ticket, PDF, image, or audio sources, use a dedicate
 exporter that preserves permitted originals and produces deterministic text
 sidecars. Snapshot the exporter output as a `directory` source. Keep credentials
 and external write access outside this repository.
+
+For related code repositories, declare only durable documentation, standards,
+contracts, schemas, or other material worth preserving. Agents can inspect live
+repositories for current implementation details; capture important conclusions
+as managed evidence before committing them as wiki claims.
 
 ## Validation
 

@@ -14,6 +14,11 @@ sources and questions. Agents maintain the synthesized wiki.
 - `sources.json` declares source acquisition, authority, stability, and privacy.
 - `state/ingestion.json` records current and ingested hashes plus affected pages.
 
+The machine-local brain registry's `source_roots` are discovery paths, not
+evidence declarations. They may route many independent repositories to this
+brain without copying their source code. Only entries in `sources.json` may own
+managed raw snapshots.
+
 Raw material is evidence, not undifferentiated truth. Apply the configured
 authority and stability rules. Normative sources outrank informative sources;
 anecdotal sources may add context but cannot create or weaken rules. When equal-

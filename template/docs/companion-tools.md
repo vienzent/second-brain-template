@@ -168,6 +168,48 @@ content hashes in `state/ingestion.json` to identify only added, changed, or
 deleted managed files. That state is reproducible and inspectable; an opaque
 cache is not part of the knowledge model.
 
+## Multi-repository ecosystems
+
+Related applications may keep separate Git histories while sharing one brain.
+No monorepo conversion, submodule, or wholesale code snapshot is required. Add
+each application path to the brain registry's `source_roots` so the skill finds
+the same brain when an agent works anywhere in the ecosystem:
+
+```json
+{
+  "id": "example-ecosystem",
+  "path": "/absolute/path/to/example-brain",
+  "source_roots": [
+    "/absolute/path/to/application-a",
+    "/absolute/path/to/application-b",
+    "/absolute/path/to/application-c"
+  ]
+}
+```
+
+For a new brain, run the template kit's generator and pass additional routing
+paths while creating it:
+
+```bash
+python3 scripts/create_brain.py /path/to/example-brain \
+  --id example-ecosystem \
+  --source-repo /path/to/application-a \
+  --source-root /path/to/application-b \
+  --source-root /path/to/application-c \
+  --non-interactive
+```
+
+The primary source contributes its selected `docs/` or `standards/` snapshot.
+Additional roots provide discovery only. If another repository has durable
+documentation worth ingesting, add a separate Git entry to `sources.json` with
+its own ID, `root_env`, tracked paths, and `raw/` destination. Repositories with
+no such material still benefit from routing without adding duplicate code.
+
+Use the live repositories for current implementation truth. When a code
+investigation produces a conclusion that should survive future code changes,
+capture a verified note or selectively snapshot a stable contract, schema,
+configuration, or documentation path before citing it in the wiki.
+
 ## Git collaboration
 
 For a shared private repository, contributors pull with fast-forward-only

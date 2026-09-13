@@ -10,9 +10,11 @@ pattern. This template makes that idea operational with deterministic source
 snapshots, an ingestion queue, authority and stability rules, hash-validated
 citations, privacy boundaries, and repeatable linting.
 
-The kit creates a separate brain repository for each project. A bundled generic
-skill locates those repositories through one machine-local registry, so source
-paths and personal configuration never enter Git.
+The kit creates a separate brain repository for each coherent knowledge domain.
+One brain can cover an interconnected ecosystem of independently versioned
+applications. A bundled generic skill locates those repositories through one
+machine-local registry, so source paths and personal configuration never enter
+Git.
 
 ## Create a brain
 
@@ -29,6 +31,7 @@ python3 scripts/create_brain.py /path/to/example-brain \
   --id example \
   --name "Example" \
   --source-repo /path/to/example-application \
+  --source-root /path/to/related-service \
   --non-interactive
 ```
 
@@ -38,9 +41,17 @@ initializes a `main` Git repository, commits the result, and registers it only
 after validation succeeds. Use repeated `--tracked-path`, `--normative-prefix`,
 or `--historical-prefix` options for another layout.
 
+Use repeated `--source-root` options to route agents from related repositories
+to the same brain. Routing roots are not automatically copied into `raw/`.
+Declare only useful documentation from those repositories as independent Git
+sources in the generated brain's `sources.json`; keep live code in its original
+repository.
+
 By default setup creates an ignored `.venv` and installs `requirements.txt`.
 Use `--skip-venv` only when the current Python already provides PyYAML. Use
-`--no-commit` when Git identity is intentionally unavailable.
+`--git-user-name` and `--git-user-email` together to configure identity only in
+the new brain. Otherwise the command uses effective system or global Git
+identity. Use `--no-commit` when identity is intentionally unavailable.
 
 ## Install the registry skill
 
